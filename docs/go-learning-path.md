@@ -6,6 +6,22 @@ that introduces it and the specific place in the build where it stops being theo
 Read the linked docs *when you hit the problem*, not before. Concepts learned in response to a real
 bug stick; concepts read cold do not.
 
+## Phase 0 — The language itself
+
+The one exception to "learn it when it bites": the core language is learned up front, in small
+programs, so Phase 1 isn't spent fighting syntax. Full plan: [phase-0-go-fundamentals.md](phase-0-go-fundamentals.md).
+
+| Concept | Where it bites | Reference |
+|---|---|---|
+| Toolchain: `go mod`, `go test`, `go vet`, `gofmt` | Day 1 — every later phase assumes these are reflexes | [How to Write Go Code](https://go.dev/doc/code) |
+| Slices, maps, strings & runes | `append` overwriting a "different" slice; `len` of a UTF-8 string | [Go Slices: usage and internals](https://go.dev/blog/slices-intro) |
+| Structs, methods, embedding | Composition instead of inheritance | [A Tour of Go](https://go.dev/tour/) |
+| Interfaces, nil-interface trap | `err != nil` true for a nil `*MyErr` | [Go FAQ: nil error](https://go.dev/doc/faq#nil_error) |
+| Errors, `defer`, `panic`/`recover` | `(value, error)` everywhere; deferred cleanup | [Defer, Panic, and Recover](https://go.dev/blog/defer-panic-and-recover) |
+| Goroutines, channels, `select`, `sync` | The concurrent fetcher and the leak exercise | [Concurrency is not parallelism](https://go.dev/blog/waza-talk) |
+| Generics basics, `slices`/`maps` packages | Writing `Map`/`Filter` and finding the stdlib already has most of it | [Generics tutorial](https://go.dev/doc/tutorial/generics) |
+| stdlib `net/http` + `httptest` | The `notesapi` milestone — a miniature Phase 1 service | [Writing Web Applications](https://go.dev/doc/articles/wiki/) |
+
 ## Phase 1 — Language and stdlib fundamentals
 
 | Concept | Where it bites | Reference |
@@ -41,7 +57,21 @@ bug stick; concepts read cold do not.
 | OpenTelemetry instrumentation | One trace spanning gateway → order → inventory → payment | [OTel Go](https://opentelemetry.io/docs/languages/go/) |
 | Integration testing with containers | Repository tests against real Postgres, real NATS | [testcontainers-go](https://golang.testcontainers.org/) |
 
-## Phase 3 — Performance and robustness
+## Phase 3 — Identity and security
+
+| Concept | Where it bites | Reference |
+|---|---|---|
+| `crypto/ecdsa`, `crypto/rand`, `crypto/sha256` | Signing keys, unguessable codes and tokens, PKCE `S256` | [crypto](https://pkg.go.dev/crypto) |
+| `crypto/subtle`, `crypto/hmac` | Constant-time secret comparison; no timing oracle on client secrets | [crypto/subtle](https://pkg.go.dev/crypto/subtle) |
+| JWS/JWT libraries | Verifying with an `alg` allowlist; rejecting `none` and HS256 confusion | [go-jose](https://pkg.go.dev/github.com/go-jose/go-jose/v4) |
+| `net/url` | Exact `redirect_uri` matching; building redirect URLs without injection | [net/url](https://pkg.go.dev/net/url) |
+| Cookies & `html/template` | BFF session cookie flags; login/consent pages with CSRF tokens | [net/http Cookie](https://pkg.go.dev/net/http#Cookie) |
+| `golang.org/x/oauth2` | Client side: social login, `clientcredentials`, cached `TokenSource` | [oauth2](https://pkg.go.dev/golang.org/x/oauth2) |
+| gRPC per-RPC credentials & auth interceptors | Order → Payment carrying a scoped token | [grpc/credentials](https://pkg.go.dev/google.golang.org/grpc/credentials) |
+| Concurrency-safe caches, `singleflight` | JWKS cache refresh on unknown `kid` without stampeding Auth | [singleflight](https://pkg.go.dev/golang.org/x/sync/singleflight) |
+| Injectable clocks | Testing token expiry, code TTL, and leeway without `time.Sleep` | — design skill |
+
+## Phase 4 — Performance and robustness
 
 | Concept | Where it bites | Reference |
 |---|---|---|
@@ -55,7 +85,7 @@ bug stick; concepts read cold do not.
 | Cache invalidation | Product price changes; the cache still says the old one | — the hard part is your design, not the library |
 | `httptest` & fake servers | Testing the shipping client without a live carrier | [net/http/httptest](https://pkg.go.dev/net/http/httptest) |
 
-## Phase 4 — Scale, operations, data
+## Phase 5 — Scale, operations, data
 
 | Concept | Where it bites | Reference |
 |---|---|---|
@@ -74,9 +104,11 @@ bug stick; concepts read cold do not.
 2. [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments) — the shortest path to idiomatic
    code. Keep it open while you work.
 3. [The Go Memory Model](https://go.dev/ref/mem) — before Phase 2's concurrency work.
-4. *Designing Data-Intensive Applications*, Kleppmann — chapters 7–9 (transactions, distributed
+4. [OAuth 2.0 Simplified](https://www.oauth.com/), Aaron Parecki — a readable companion before the
+   Phase 3 RFCs.
+5. *Designing Data-Intensive Applications*, Kleppmann — chapters 7–9 (transactions, distributed
    trouble, consistency) explain exactly why Phase 2's saga is shaped the way it is.
-5. [Go Proverbs](https://go-proverbs.github.io/) — 20 minutes, and half of them will only make sense
+6. [Go Proverbs](https://go-proverbs.github.io/) — 20 minutes, and half of them will only make sense
    after you've been burned by the thing they warn about.
 
 ## How to know you actually understand it
@@ -84,11 +116,16 @@ bug stick; concepts read cold do not.
 Not "I built the service" — anyone can copy a shape. You understand a phase when you can answer its
 questions without looking anything up:
 
+- **Phase 0** — What is a slice header, and why can two slices overwrite each other? Why can a function
+  returning a nil pointer as `error` make `err != nil` true? Who closes a channel?
 - **Phase 1** — Why does `domain` import nothing? What breaks if the cart stores a product ID instead
   of a price snapshot? What does `srv.Shutdown` actually wait for?
 - **Phase 2** — Why can't the broker give you exactly-once delivery? What happens if the service dies
   after payment capture but before the outbox row is published? Why must the reservation have a TTL?
-- **Phase 3** — Where did the request latency actually go, and how do you know rather than suspect?
+- **Phase 3** — What exactly does PKCE protect against? Why must a resource server check `aud`, and
+  what goes wrong if it trusts the token's `alg` header? Why doesn't the browser ever hold a token?
+  How long can a disabled user keep calling your APIs, and why is that number a choice you made?
+- **Phase 4** — Where did the request latency actually go, and how do you know rather than suspect?
   What does your circuit breaker do to in-flight requests when it opens?
-- **Phase 4** — Which service fails first under load, and why that one? What data can you rebuild from
+- **Phase 5** — Which service fails first under load, and why that one? What data can you rebuild from
   events, and what is gone forever?

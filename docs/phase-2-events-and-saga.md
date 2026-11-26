@@ -284,7 +284,7 @@ Now rewrite Order's checkout. This is the centrepiece of the phase.
                       ┌─────────────── compensations (reverse order) ───────────────┐
                       ▼                                                             │
 1. Order:     create order PENDING                          ── cancel order ────────┤
-2. Pricing:   calculate total (Phase 3; static for now)     ── (nothing to undo)    │
+2. Pricing:   calculate total (Phase 4; static for now)     ── (nothing to undo)    │
 3. Inventory: Reserve(items, ttl=15m)                       ── Release(reservation) ─┤
 4. Payment:   Authorize + Capture                           ── Refund / Void ───────┤
 5. Inventory: Commit(reservation)                           ── Adjust(+qty) ────────┘
@@ -341,6 +341,10 @@ Migrate service-to-service calls from REST/JSON to gRPC. External APIs stay REST
   logic wrong.
 - Deadlines on **every** call: `context.WithTimeout`. gRPC propagates deadlines automatically across
   hops — verify that it does.
+- These internal calls are **unauthenticated** in this phase — anything on the network can call
+  `Payment.Refund`, and any process can publish to any NATS subject. Notice it and leave it:
+  [Phase 3](phase-3-identity-oauth.md) fixes it with OAuth Client Credentials, per-RPC scopes, and
+  NATS subject permissions.
 
 ### Acceptance criteria
 - `buf generate` reproduces the committed code exactly (no diff).
@@ -419,7 +423,7 @@ Migrate service-to-service calls from REST/JSON to gRPC. External APIs stay REST
 4. **Rebuild from nothing.** Delete the entire search index. Rebuild it purely from replayed events.
    Whatever's missing tells you which event payloads are too thin.
 5. **Trace a failure.** Force a payment decline and follow the whole thing in Jaeger — forward steps,
-   failure, compensations. Screenshot it; you'll want the comparison in Phase 3.
+   failure, compensations. Screenshot it; you'll want the comparison in Phase 4.
 6. **Backoff by hand.** Write retry-with-exponential-backoff-and-jitter yourself, with a `context`
    deadline that actually aborts it. Then explain what jitter prevents.
 7. **Watch the sweeper race.** Make the expiry sweeper and a `Commit` collide (short TTL, sleep before
@@ -429,7 +433,7 @@ Migrate service-to-service calls from REST/JSON to gRPC. External APIs stay REST
 9. **Read the JetStream docs on ack semantics.** Explain `AckExplicit`, `max_deliver`, `ack_wait`, and
    what happens when a handler takes longer than `ack_wait`. Then trigger that case on purpose.
 10. **Temporal comparison.** After the hand-written saga works, write half a page on what Temporal
-    would have handled for you and what you'd give up. Decide whether Phase 3's sagas use it.
+    would have handled for you and what you'd give up. Decide whether Phase 5's long-running Returns saga uses it.
 
 ## Phase milestone
 
@@ -444,4 +448,4 @@ The Phase 1 end-to-end script still passes, plus:
   reservations.
 - `go test -race ./...` green.
 
-Then [Phase 3](phase-3-domain-expansion.md) — more domain, and making it survive being slow.
+Then [Phase 3](phase-3-identity-oauth.md) — OAuth 2.0, OpenID Connect, and identity on every hop.

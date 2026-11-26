@@ -11,7 +11,7 @@ choice is between "faster to finish" and "teaches me more", pick the second one.
 
 ## Learning goals
 
-Concretely, by the end of Phase 4 you should be able to explain, from memory, without hand-waving:
+Concretely, by the end of Phase 5 you should be able to explain, from memory, without hand-waving:
 
 - **Interfaces & composition** — why Go has no inheritance, when to accept an interface and return a
   struct, how to keep interfaces small and defined by the consumer.
@@ -27,6 +27,9 @@ Concretely, by the end of Phase 4 you should be able to explain, from memory, wi
   real Postgres, and benchmarks that mean something.
 - **Distributed reality** — why exactly-once delivery doesn't exist, why every handler must be
   idempotent, what a saga compensates for, and why dual writes lose data.
+- **Identity** — the four OAuth 2.0 roles, why Authorization Code needs PKCE, what an ID token is *not*
+  for, how a resource server validates a JWT locally (and every check it must not skip), why services
+  authenticate to each other, and how key rotation works without downtime.
 
 See [Go learning path](docs/go-learning-path.md) for the concept-to-phase mapping.
 
@@ -52,10 +55,14 @@ Practice.Golang/
 ├── go.work                     # Go workspace tying the service modules together
 ├── CLAUDE.md
 ├── docs/                       # phase specifications (this roadmap)
+├── playground/                 # Phase 0 exercises — own module, NOT in go.work
 ├── pkg/                        # shared libraries — own module, imported by services
 │   ├── httpx/                  # middleware, JSON helpers, error responses
 │   ├── config/                 # env loading
-│   └── logging/                # slog setup
+│   ├── logging/                # slog setup
+│   ├── events/                 # envelope, outbox, dedupe helpers (Phase 2)
+│   ├── authn/                  # JWT/JWKS resource-server middleware + gRPC interceptor (Phase 3)
+│   └── resilience/             # retry, breaker, bulkhead (Phase 4)
 ├── services/
 │   ├── auth/                   # one Go module per service
 │   │   ├── go.mod
@@ -96,6 +103,9 @@ monolith with extra network hops.
    get placed. Timeouts on every outbound call — no exceptions.
 6. **Read models are disposable.** Search and analytics data can always be rebuilt from events. Source
    of truth lives in exactly one service.
+7. **The network is not a trust boundary** (from Phase 3). Every request carries a token — users via
+   OAuth access tokens, services via Client Credentials — and every service validates it locally
+   (signature, `iss`, `aud`, `exp`, scopes). No trusted headers. Events carry facts, never tokens.
 
 ## Tech stack
 
@@ -108,7 +118,8 @@ monolith with extra network hops.
 | Migrations | golang-migrate | Versioned, reviewable SQL. `AutoMigrate` is dev-only |
 | Messaging | NATS JetStream (Phase 2+) | Go-native, persistent, far simpler to run than Kafka |
 | Cache / cart store | Redis | Cart is hot and cheap to lose |
-| Auth | JWT (short access + refresh) | Services validate locally instead of calling Auth per request |
+| Auth | JWT (Phase 1) → OAuth 2.0 + OpenID Connect authorization server (Phase 3) | Services validate locally via JWKS instead of calling Auth per request; Auth Code + PKCE for users, Client Credentials between services |
+| Metrics | Prometheus + Grafana (Phase 4+) | You can't tune a breaker or a cache you can't see |
 | Logging | `log/slog` | Stdlib structured logging, no dependency |
 | Tracing | OpenTelemetry (Phase 2+) | A saga is undebuggable without distributed traces |
 | Config | env vars | 12-factor; no config files to get out of sync |
@@ -169,14 +180,17 @@ the layers above it. If `domain` needs to import GORM, the model is wrong.
 
 ## Phases
 
-Build them in order. Each ends in a working system, not a half-migration.
+Build them in order. Each ends in a working system, not a half-migration. Overview and rough timeline:
+[roadmap.md](docs/roadmap.md).
 
 | Phase | Focus | Doc |
 |---|---|---|
+| 0 | Go language, toolchain, stdlib `net/http`, concurrency basics — no services yet | [phase-0-go-fundamentals.md](docs/phase-0-go-fundamentals.md) |
 | 1 | Auth, Catalog, Cart, Order, Payment, Gateway — a working store over REST | [phase-1-foundation.md](docs/phase-1-foundation.md) |
-| 2 | Inventory, Notification, Search + NATS, outbox, checkout saga, gRPC, tracing | [phase-2-events-and-saga.md](docs/phase-2-events-and-saga.md) |
-| 3 | Shipping, Pricing/Promotions, Reviews + resilience, caching, profiling | [phase-3-domain-expansion.md](docs/phase-3-domain-expansion.md) |
-| 4 | Returns, Analytics, Recommendations + CDC, Kubernetes, load testing | [phase-4-scale-and-data.md](docs/phase-4-scale-and-data.md) |
+| 2 | Inventory, Notification, Search + NATS JetStream, outbox, checkout saga, gRPC, tracing | [phase-2-events-and-saga.md](docs/phase-2-events-and-saga.md) |
+| 3 | OAuth 2.0 / OIDC authorization server, PKCE, BFF, Client Credentials, JWKS, social login | [phase-3-identity-oauth.md](docs/phase-3-identity-oauth.md) |
+| 4 | Customer, Pricing/Promotions, Shipping, Reviews + resilience, caching, metrics, profiling | [phase-4-domain-expansion.md](docs/phase-4-domain-expansion.md) |
+| 5 | Returns, Analytics, Recommendations + CDC, Kubernetes, load testing, failure injection | [phase-5-scale-and-data.md](docs/phase-5-scale-and-data.md) |
 
 ---
 

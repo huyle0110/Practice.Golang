@@ -45,7 +45,7 @@ Port allocation — keep it consistent, you'll be curling these constantly:
   **locally** without calling Auth.
 
 ### Not responsible for
-- Addresses, profile data, preferences (Phase 3's Customer Profile, or fold in later).
+- Addresses, profile data, preferences (Phase 4's Customer Profile service).
 - Authorisation policy beyond a coarse `role` claim. Services decide what a role may do.
 
 ### Data model — `auth_db`
@@ -82,6 +82,14 @@ Port allocation — keep it consistent, you'll be curling these constantly:
 Access token: 15 minutes, claims `sub`, `role`, `exp`, `iat`, `jti`. Refresh token: 30 days, rotated
 on every use (issuing a new refresh token and revoking the old one).
 
+> **Forward note — Phase 3.** This `/login` endpoint is the OAuth "password grant" pattern, which is
+> deliberately simple and deliberately on its way out. [Phase 3](phase-3-identity-oauth.md) replaces it
+> with a real OAuth 2.0 / OpenID Connect authorization server (Authorization Code + PKCE, Client
+> Credentials, JWKS). Build Phase 1 Auth by hand with `net/http` + bcrypt + a JWT library — not a
+> session-cookie framework — so the Phase 3 upgrade is an evolution, not a rewrite. If you can, sign
+> with an asymmetric key (ES256) from the start; an HS256 shared secret is the first thing Phase 3
+> makes you undo.
+
 ### Acceptance criteria
 - `POST /v1/auth/register` twice with the same email returns 201 then **409**, and only one row exists
   in `users`.
@@ -101,7 +109,7 @@ on every use (issuing a new refresh token and revoking the old one).
 ### Responsibilities
 - Source of truth for products, variants (SKUs), categories, and attributes.
 - Admin write endpoints (create/update/delist) and public read endpoints.
-- Owns the *list price* in Phase 1. Promotions and customer-tier pricing move to Pricing in Phase 3.
+- Owns the *list price* in Phase 1. Promotions and customer-tier pricing move to Pricing in Phase 4.
 
 ### Not responsible for
 - Stock levels. A product existing says nothing about availability — that's Inventory in Phase 2. In
@@ -162,7 +170,7 @@ think about how you'll query a tree before you design the read endpoint).
   for logged-in users — decide and justify.
 
 ### Not responsible for
-- Totals with discounts and tax (Pricing, Phase 3). Phase 1 sums line items and stops.
+- Totals with discounts and tax (Pricing, Phase 4). Phase 1 sums line items and stops.
 - Stock validation (Inventory, Phase 2). Leave a clearly marked seam where the call will go.
 
 ### Data model
